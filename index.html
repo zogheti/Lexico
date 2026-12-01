@@ -12,11 +12,11 @@
     <div id="start-screen" class="start-screen">
         <div class="start-card">
             <div class="start-tiles-decor" aria-hidden="true">
-                <span class="mini-tile">L</span>
-                <span class="mini-tile bonus-additivo">E</span>
-                <span class="mini-tile">X</span>
-                <span class="mini-tile bonus-moltiplicatore">I</span>
-                <span class="mini-tile">C</span>
+                <span class="mini-tile bonus-additivo">L</span>
+                <span class="mini-tile">E</span>
+                <span class="mini-tile bonus-lunghezza">X</span>
+                <span class="mini-tile">I</span>
+                <span class="mini-tile bonus-moltiplicatore">C</span>
                 <span class="mini-tile">O</span>
             </div>
 
@@ -32,15 +32,14 @@
             </div>
 
             <div class="start-menu-buttons">
-                <div class="start-menu-buttons">
-                    <button id="menu-new-game" class="game-button">🎮 Nuova partita</button>
-                    <button id="menu-load-game" class="game-button orange-button">💾 Carica partita</button>
-                    <button id="menu-multiplayer" class="game-button online-header-btn">🌐 Multiplayer online</button>
-                    <button id="menu-leaderboard" class="game-button black-button">🏆 Classifica</button>
-                </div>
+                <button id="menu-new-game" class="game-button">🎮 Nuova partita</button>
+                <button id="menu-load-game" class="game-button orange-button">💾 Carica partita</button>
+                <button id="menu-multiplayer" class="game-button online-header-btn">🌐 Multiplayer online</button>
+                <button id="menu-leaderboard" class="game-button black-button">🏆 Classifica</button>
             </div>
         </div>
     </div>
+
     <div id="game-container" class="container" style="display: none;">
         <button id="show-leaderboard" class="game-button orange-button">Classifica</button>
         <button id="toggle-fullscreen" class="game-button fullscreen-btn" title="Attiva o disattiva schermo intero">⛶</button>
@@ -48,14 +47,20 @@
 
         <!-- Barra visibile solo durante la partita online -->
         <div id="online-round-bar" class="online-round-bar" style="display: none;">
-            <span id="online-round-indicator">Round 1 / 10</span>
-            <span id="online-timer">⏱️ 120s</span>
+            <span id="online-round-indicator">Turno 1 / 10</span>
+            <span id="online-timer">⏱️ 90s</span>
+            <span id="online-round-score">🏆 0</span>
         </div>
 
-        <div id="info-bar" class="info-box">
-            <div id="turns-display">Turni: 7</div>
-            <div id="goal-display">Punteggio da raggiungere: 0 / 100</div>
-            <div id="score-display">Punteggio: 0</div>
+        <div id="info-bar">
+            <div class="info-card info-card--left">
+                <div id="mode-display" class="info-line"><strong>Modalità:</strong> Facile</div>
+                <div id="turns-display" class="info-line"><strong>Turni rimanenti:</strong> 7</div>
+            </div>
+            <div class="info-card info-card--right">
+                <div id="goal-display" class="info-line"><strong>Round 1:</strong> 0 / 100</div>
+                <div id="score-display" class="info-line"><strong>Punteggio totale:</strong> 0</div>
+            </div>
         </div>
 
         <div id="progress-container">
@@ -112,7 +117,7 @@
         </div>
     </div>
 
-    <!-- Modale bonus obiettivo -->
+    <!-- Modale bonus obiettivo / fine turno -->
     <div id="bonus-modal" class="modal" style="display: none;">
         <div class="modal-content">
             <h2>🎉 Obiettivo raggiunto!</h2>
@@ -143,12 +148,34 @@
 
     <!-- Modale classifica -->
     <div id="leaderboard-modal" class="modal" style="display: none;">
-        <div class="modal-content">
-            <h2>Classifica</h2>
+        <div class="modal-content leaderboard-modal-content">
+            <h2>🏆 Classifica</h2>
+
+            <div class="leaderboard-tabs-grid">
+                <button type="button" class="game-button leaderboard-category-btn" data-lb-key="single_facile">
+                    Classifica Facile - Top 10
+                </button>
+                <button type="button" class="game-button orange-button leaderboard-category-btn" data-lb-key="single_medio">
+                    Classifica Medio - Top 10
+                </button>
+                <button type="button" class="game-button red-button leaderboard-category-btn" data-lb-key="single_difficile">
+                    Classifica Difficile - Top 10
+                </button>
+                <button type="button" class="game-button black-button leaderboard-category-btn" data-lb-key="single_estremo">
+                    Classifica Estrema - Top 10
+                </button>
+                <button type="button" class="game-button green-button leaderboard-category-btn" data-lb-key="multi_6">
+                    Multiplayer 6 Turni - Top 10
+                </button>
+                <button type="button" class="game-button purple-button leaderboard-category-btn" data-lb-key="multi_10">
+                    Multiplayer 10 Turni - Top 10
+                </button>
+            </div>
+
+            <div id="online-selected-leaderboard-panel" class="leaderboard-panel" style="display: none;"></div>
+
             <div id="leaderboard-content"></div>
-            <div class="buttons-container">
-                <button id="reset-leaderboard" class="game-button black-button">Azzera Classifica</button>
-                <button id="close-leaderboard" class="game-button red-button">Chiudi</button>
+
             </div>
         </div>
     </div>
@@ -265,7 +292,7 @@
     <!-- ========================================== -->
     <!-- MODALI MODALITÀ MULTIPLAYER ONLINE         -->
     <!-- ========================================== -->
-    <!-- 1. Modale Lobby Online (Nome + Crea stanza + Stanze attive) -->
+    <!-- 1. Modale Lobby Online (Nome + Crea stanza 6/10 turni + Stanze attive) -->
     <div id="online-lobby-modal" class="modal" style="display: none;">
         <div class="modal-content online-modal-content">
             <button id="close-online-lobby-modal"
@@ -287,7 +314,14 @@
             </div>
 
             <div class="online-create-bar">
-                <button id="create-online-room" class="game-button">➕ Crea nuova stanza</button>
+                <p class="info" style="margin-top: 0; margin-bottom: 8px;"><strong>Seleziona turni e crea stanza:</strong></p>
+                <div class="modal-actions-row">
+                    <button id="select-turns-6" type="button" class="game-button green-button turn-select-btn" data-turns="6">6 turni</button>
+                    <button id="select-turns-10" type="button" class="game-button purple-button turn-select-btn selected-turns" data-turns="10">10 turni</button>
+                </div>
+                <div class="buttons-container" style="margin-top: 10px;">
+                    <button id="create-online-room" type="button" class="game-button">➕ Crea stanza</button>
+                </div>
             </div>
 
             <h3>Stanze attive (max 10 giocatori)</h3>
@@ -312,17 +346,17 @@
         </div>
     </div>
 
-    <!-- 3. Modale Intermedia Fine Round -->
+    <!-- 3. Modale Intermedia Fine Turno -->
     <div id="round-intermission-modal" class="modal" style="display: none;">
         <div class="modal-content online-modal-content">
-            <h2 id="intermission-title">Fine Round</h2>
-            <p id="intermission-status" class="info">In attesa che tutti i giocatori completino il round...</p>
+            <h2 id="intermission-title">Fine Turno</h2>
+            <p id="intermission-status" class="info">In attesa che tutti i giocatori completino il turno...</p>
 
             <div id="intermission-players-list" class="online-scores-list"></div>
 
             <div class="buttons-container">
                 <button id="next-online-round" class="game-button" style="display: none;" disabled>
-                    ⏭️ Passa al round successivo
+                    ⏭️ Avvia prossimo turno
                 </button>
             </div>
         </div>

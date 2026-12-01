@@ -27,7 +27,6 @@ const LETTERE = {
 
 const STORAGE_NOME_GIOCATORE_KEY = "scarabeo_nome_giocatore_online";
 const VOCALI = ["A", "E", "I", "O", "U"];
-const DIFFICOLTA_VALIDE = ["facile", "medio", "difficile", "estremo"];
 const BONUS_LETTERA = {
     4: "+5",
     6: "*3",
@@ -135,12 +134,12 @@ function validaNomePrimaDiGiocare() {
     if (errorEl) errorEl.textContent = "";
     if (input) input.classList.remove("input-error");
 
-    // Sincronizza anche l'input della lobby online se presente
     const onlineInput = document.getElementById("online-player-name");
     if (onlineInput) onlineInput.value = nome;
 
     return true;
 }
+
 function mostraAreaDiGioco() {
     const startScreen = document.getElementById("start-screen");
     const gameContainer = document.getElementById("game-container");
@@ -197,7 +196,7 @@ function avviaNuovaPartita() {
     livelloBonusCorrente = 0;
     paroleSalvate = [];
 
-    mostraAreaDiGioco()
+    mostraAreaDiGioco();
     generaSacchetto();
     mostraSlot();
     pescaTessere();
@@ -263,6 +262,12 @@ function caricaStatoPartita() {
 
     const stato = JSON.parse(statoJSON);
 
+    if ((stato.turniRimasti ?? 0) <= 0) {
+        localStorage.removeItem("statoPartita");
+        aggiornaStatoPulsanteCaricaMenu();
+        return false;
+    }
+
     roundPassati = stato.roundPassati ?? 0;
     punteggioTotale = stato.punteggioTotale ?? 0;
     parolePerRound = stato.parolePerRound ?? [];
@@ -300,6 +305,7 @@ let audioCtx = null;
 
 const STORAGE_AUDIO_KEY = "scarabeo_audio_abilitato";
 let audioAbilitato = localStorage.getItem(STORAGE_AUDIO_KEY) !== "false";
+
 function getAudioContext() {
     if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -346,7 +352,6 @@ function playSuonoLettera(slotIndex = 0) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
-    // Leggera progressione intonata in base allo slot (0..11)
     const freqBase = 440 * Math.pow(2, (slotIndex % 12) / 18);
 
     osc.type = "sine";
@@ -391,13 +396,13 @@ function playSuonoCancellaTutto() {
         osc.stop(start + 0.07);
     });
 }
+
 function playSuonoConfermaParola() {
     if (!audioAbilitato) return;
     const ctx = getAudioContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    // Arpeggio maggiore vivace (C5, E5, G5, C6)
     const note = [523.25, 659.25, 783.99, 1046.5];
 
     note.forEach((freq, idx) => {
@@ -421,8 +426,6 @@ function playSuonoConfermaParola() {
         osc.stop(start + duration + 0.02);
     });
 }
-
-
 
 function aggiornaPulsanteAudio() {
     const btn = document.getElementById("toggle-sound");
@@ -454,6 +457,7 @@ function generaSacchetto() {
             sacchetto.push(lettera);
         }
     }
+    return sacchetto;
 }
 
 function reintegraScarti() {
@@ -577,6 +581,14 @@ function getInfoTesseraPerSlot(tessera, letteraFallback) {
                 classeBonus: "bonus-moltiplicatore"
             };
         }
+        if (tessera.tipoBonus === "lunghezza") {
+            const valLunghezza = tessera.valoreLunghezza ?? tessera.valore ?? 1;
+            return {
+                lettera,
+                puntiLabel: `*${valLunghezza}`,
+                classeBonus: "bonus-lunghezza"
+            };
+        }
     }
 
     return {
@@ -587,7 +599,7 @@ function getInfoTesseraPerSlot(tessera, letteraFallback) {
 }
 
 function renderizzaContenutoSlot(slot, index) {
-    slot.classList.remove("occupato", "bonus-additivo", "bonus-moltiplicatore");
+    slot.classList.remove("occupato", "bonus-additivo", "bonus-moltiplicatore", "bonus-lunghezza");
     delete slot.dataset.punti;
 
     const letteraSpan = slot.querySelector(".slot-lettera");
@@ -692,13 +704,16 @@ function mostraTessere() {
         div.textContent = lettera;
 
         if (isOggettoBonus) {
-            div.dataset.punti = tessera.valore;
             if (tessera.tipoBonus === "additivo") {
                 div.classList.add("bonus-additivo");
                 div.dataset.punti = tessera.valore;
             } else if (tessera.tipoBonus === "moltiplicatore") {
                 div.classList.add("bonus-moltiplicatore");
                 div.dataset.punti = `x${tessera.moltiplicatore}`;
+            } else if (tessera.tipoBonus === "lunghezza") {
+                const valLunghezza = tessera.valoreLunghezza ?? tessera.valore ?? 1;
+                div.classList.add("bonus-lunghezza");
+                div.dataset.punti = `*${valLunghezza}`;
             }
         } else {
             div.dataset.punti = LETTERE[lettera]?.punteggio || 0;
@@ -732,8 +747,9 @@ function getBonusLunghezzaAdditivi(lettereUsate, haSlot9, haSlot10, haSlot11) {
 
 function calcolaPunteggio() {
     let sommaLettere = 0;
-    let moltiplicatoreLettere = 0;
     let lettereUsate = 0;
+    let bonusLunghezzaTile = 0;
+    let bonusMoltiplicatoriGialle = 0;
     let haSlot9 = false;
     let haSlot10 = false;
     let haSlot11 = false;
@@ -754,7 +770,9 @@ function calcolaPunteggio() {
             if (tessera.tipoBonus === "additivo") {
                 punti = tessera.valore || punti;
             } else if (tessera.tipoBonus === "moltiplicatore") {
-                moltiplicatoreLettere += tessera.moltiplicatore;
+                bonusMoltiplicatoriGialle += (tessera.moltiplicatore || 0);
+            } else if (tessera.tipoBonus === "lunghezza") {
+                bonusLunghezzaTile += (tessera.valoreLunghezza ?? tessera.valore ?? 0);
             }
         }
 
@@ -764,25 +782,27 @@ function calcolaPunteggio() {
         sommaLettere += punti;
     });
 
-    if (moltiplicatoreLettere === 0) moltiplicatoreLettere = 1;
+    const lunghezzaEffettiva = lettereUsate + bonusLunghezzaTile;
+    const bonusLunghezzaPosizionali = getBonusLunghezzaAdditivi(lettereUsate, haSlot9, haSlot10, haSlot11);
 
-    const bonusAdditivi = getBonusLunghezzaAdditivi(lettereUsate, haSlot9, haSlot10, haSlot11);
-    const moltiplicatoreBonusLunghezza = bonusAdditivi.length > 0
-        ? bonusAdditivi.reduce((acc, val) => acc + val, 0)
-        : 1;
+    const moltiplicatoreTotale =
+        bonusLunghezzaPosizionali.reduce((acc, val) => acc + val, 0) + bonusMoltiplicatoriGialle;
 
-    return sommaLettere * lettereUsate * moltiplicatoreLettere * moltiplicatoreBonusLunghezza;
+    const fattoreMoltiplicativo = moltiplicatoreTotale > 0 ? moltiplicatoreTotale : 1;
+
+    return sommaLettere * lunghezzaEffettiva * fattoreMoltiplicativo;
 }
 
 function calcolaPunteggioConDettagli() {
     let sommaLettere = 0;
     let lettereUsate = 0;
+    let bonusLunghezzaTile = 0;
     let haSlot9 = false;
     let haSlot10 = false;
     let haSlot11 = false;
-    const bonusLettere = [];
     const dettagliLettere = [];
-    const dettagliBonus = [];
+    const dettagliLunghezzaTile = [];
+    const dettagliGialle = [];
 
     parolaCostruita.forEach((elem, i) => {
         if (!elem) return;
@@ -796,49 +816,52 @@ function calcolaPunteggioConDettagli() {
         const tessera = tessereDisponibili[indiceTessera];
         const isOggettoBonus = typeof tessera === "object" && tessera !== null;
 
-        // 1. Valore di partenza (valore verde se additiva, altrimenti punteggio base lettera)
         let punti = isOggettoBonus && tessera.tipoBonus === "additivo"
             ? (tessera.valore ?? LETTERE[lettera]?.punteggio ?? 0)
             : (LETTERE[lettera]?.punteggio ?? 0);
 
-        // 2. Bonus posizionali dello slot
         if (i === 4) punti += 5;
         if (i === 6) punti *= 3;
 
-        // 3. Eventuale tessera moltiplicatrice (gialla)
         if (isOggettoBonus && tessera.tipoBonus === "moltiplicatore") {
-            const moltiplicatore = tessera.moltiplicatore || 1;
-            bonusLettere.push(moltiplicatore);
-            dettagliBonus.push(`x${moltiplicatore}`);
+            const mult = tessera.moltiplicatore || 0;
+            dettagliGialle.push(mult);
+        }
+
+        if (isOggettoBonus && tessera.tipoBonus === "lunghezza") {
+            const valLunghezza = tessera.valoreLunghezza ?? tessera.valore ?? 0;
+            bonusLunghezzaTile += valLunghezza;
+            dettagliLunghezzaTile.push(valLunghezza);
         }
 
         dettagliLettere.push(punti);
         sommaLettere += punti;
     });
 
-    const sommaMoltiplicatori = bonusLettere.length > 0
-        ? bonusLettere.reduce((acc, val) => acc + val, 0)
+    const lunghezzaEffettiva = lettereUsate + bonusLunghezzaTile;
+    const lunghezzaLabel = dettagliLunghezzaTile.length > 0
+        ? `(${lettereUsate} + ${dettagliLunghezzaTile.join(" + ")})`
+        : `${lettereUsate}`;
+
+    const bonusLunghezzaPosizionali = getBonusLunghezzaAdditivi(lettereUsate, haSlot9, haSlot10, haSlot11);
+    const addendiParentesi = [...bonusLunghezzaPosizionali, ...dettagliGialle];
+
+    const sommaParentesi = addendiParentesi.length > 0
+        ? addendiParentesi.reduce((acc, val) => acc + val, 0)
         : 1;
 
-    const bonusAdditivi = getBonusLunghezzaAdditivi(lettereUsate, haSlot9, haSlot10, haSlot11);
-    const sommaBonusLunghezza = bonusAdditivi.length > 0
-        ? bonusAdditivi.reduce((acc, val) => acc + val, 0)
-        : 1;
+    const punteggioFinale = sommaLettere * lunghezzaEffettiva * sommaParentesi;
 
-    const punteggioFinale = sommaLettere * lettereUsate * sommaMoltiplicatori * sommaBonusLunghezza;
-
-    let formula = `(${dettagliLettere.join(" + ")}) x ${lettereUsate}`;
-    if (dettagliBonus.length > 0) {
-        formula += ` x (${dettagliBonus.join(" + ")})`;
-    }
-    if (bonusAdditivi.length === 1) {
-        formula += ` x ${bonusAdditivi[0]}`;
-    } else if (bonusAdditivi.length > 1) {
-        formula += ` x (${bonusAdditivi.join(" + ")})`;
+    let formula = `(${dettagliLettere.join(" + ")}) x ${lunghezzaLabel}`;
+    if (addendiParentesi.length === 1) {
+        formula += ` x ${addendiParentesi[0]}`;
+    } else if (addendiParentesi.length > 1) {
+        formula += ` x (${addendiParentesi.join(" + ")})`;
     }
 
     return { punteggio: punteggioFinale, formula };
 }
+
 function aggiornaPunteggioLive() {
     const risultato = document.getElementById("result");
     const parola = getParolaDaSlot().trim().toLowerCase();
@@ -916,10 +939,12 @@ function controllaParola() {
     }
 
     if (turniRimasti === 0) {
-        risultato.innerHTML += punteggioRound >= obiettivo
+        const obiettivoRaggiunto = punteggioRound >= obiettivo;
+        risultato.innerHTML += obiettivoRaggiunto
             ? "<br>🎉 Obiettivo del round raggiunto! Hai vinto!"
             : "<br>❌ Obiettivo non raggiunto. Ritenta!";
         mostraRiepilogoPartita();
+        return;
     }
 
     aggiornaInfoGioco();
@@ -1193,30 +1218,6 @@ function gestisciSuperamentoRound() {
     salvaStatoPartita();
 }
 
-function generaTesseraBonus() {
-    const lettere = Object.keys(LETTERE);
-    const lettera = lettere[Math.floor(Math.random() * lettere.length)];
-    const valoreBase = LETTERE[lettera].punteggio;
-    const tipoCasuale = Math.random();
-
-    if (tipoCasuale < 0.85) {
-        const bonus = Math.floor(Math.random() * 5) + 1;
-        return {
-            lettera,
-            valore: valoreBase + bonus,
-            tipoBonus: "additivo"
-        };
-    }
-
-    const moltiplicatore = tipoCasuale < 0.95 ? 2 : 3;
-    return {
-        lettera,
-        valore: valoreBase,
-        tipoBonus: "moltiplicatore",
-        moltiplicatore
-    };
-}
-
 function apriBonusModal(bonus, prossimoObiettivo, turnoBonusSbloccato = false) {
     const modal = document.getElementById("bonus-modal");
     const messaggio = document.getElementById("bonus-message");
@@ -1234,18 +1235,55 @@ function apriBonusModal(bonus, prossimoObiettivo, turnoBonusSbloccato = false) {
     mostraRiepilogoSacchetto();
 }
 
+function generaTesseraBonus() {
+    const lettere = Object.keys(LETTERE);
+    const lettera = lettere[Math.floor(Math.random() * lettere.length)];
+    const valoreBase = LETTERE[lettera].punteggio;
+    const tipoCasuale = Math.random();
+
+    if (tipoCasuale < 0.6) {
+        const bonus = Math.floor(Math.random() * 5) + 1;
+        return {
+            lettera,
+            valore: valoreBase + bonus,
+            tipoBonus: "additivo"
+        };
+    }
+
+    if (tipoCasuale < 0.95) {
+        const valoriLunghezza = [2, 3, 4];
+        const valoreLunghezza = valoriLunghezza[Math.floor(Math.random() * valoriLunghezza.length)];
+        return {
+            lettera,
+            valore: valoreBase,
+            tipoBonus: "lunghezza",
+            valoreLunghezza
+        };
+    }
+
+    const moltiplicatore = tipoCasuale < 0.93 ? 2 : 3;
+    return {
+        lettera,
+        valore: valoreBase,
+        tipoBonus: "moltiplicatore",
+        moltiplicatore
+    };
+}
+
 function riempiGrigliaBonus() {
     const caselle = document.querySelectorAll("#bonus-triplette-container .bonus-tile-slot");
 
     caselle.forEach(slot => {
         slot.innerHTML = "";
-        slot.classList.remove("bonus-additivo", "bonus-moltiplicatore");
+        slot.classList.remove("bonus-additivo", "bonus-moltiplicatore", "bonus-lunghezza");
 
         const tesseraBonus = generaTesseraBonus();
         if (tesseraBonus.tipoBonus === "additivo") {
             slot.classList.add("bonus-additivo");
         } else if (tesseraBonus.tipoBonus === "moltiplicatore") {
             slot.classList.add("bonus-moltiplicatore");
+        } else if (tesseraBonus.tipoBonus === "lunghezza") {
+            slot.classList.add("bonus-lunghezza");
         }
 
         const letteraSpan = document.createElement("span");
@@ -1256,9 +1294,14 @@ function riempiGrigliaBonus() {
         bonusSpan.style.fontSize = "0.8em";
         bonusSpan.style.marginLeft = "4px";
         bonusSpan.style.color = "inherit";
-        bonusSpan.textContent = tesseraBonus.tipoBonus === "additivo"
-            ? `+${tesseraBonus.valore}`
-            : `x${tesseraBonus.moltiplicatore}`;
+
+        if (tesseraBonus.tipoBonus === "additivo") {
+            bonusSpan.textContent = `+${tesseraBonus.valore}`;
+        } else if (tesseraBonus.tipoBonus === "moltiplicatore") {
+            bonusSpan.textContent = `x${tesseraBonus.moltiplicatore}`;
+        } else if (tesseraBonus.tipoBonus === "lunghezza") {
+            bonusSpan.textContent = `*${tesseraBonus.valoreLunghezza}`;
+        }
 
         slot.append(letteraSpan, bonusSpan);
     });
@@ -1281,24 +1324,33 @@ function gestisciClickTripletta(event) {
                 ? "additivo"
                 : slot.classList.contains("bonus-moltiplicatore")
                     ? "moltiplicatore"
-                    : null;
+                    : slot.classList.contains("bonus-lunghezza")
+                        ? "lunghezza"
+                        : null;
 
             let valore = 0;
             let moltiplicatore = 1;
+            let valoreLunghezza = 0;
             const bonusSpanText = slot.querySelector("span:nth-child(2)")?.textContent.trim() || "";
 
             if (tipoBonus === "additivo") {
                 valore = parseInt(bonusSpanText.replace("+", ""), 10);
             } else if (tipoBonus === "moltiplicatore") {
                 moltiplicatore = parseInt(bonusSpanText.replace("x", ""), 10);
+            } else if (tipoBonus === "lunghezza") {
+                valoreLunghezza = parseInt(bonusSpanText.replace("*", ""), 10);
             }
 
-            return { lettera, tipoBonus, valore, moltiplicatore };
+            return { lettera, tipoBonus, valore, moltiplicatore, valoreLunghezza };
         })
         .filter(Boolean);
 
     if (tessereBonus.length > 0) {
-        sacchetto.push(...tessereBonus);
+        if (typeof window.onTriplettaOnlineScelta === "function" && window.isPartitaOnlineAttiva) {
+            window.onTriplettaOnlineScelta(tessereBonus);
+        } else {
+            sacchetto.push(...tessereBonus);
+        }
     }
 
     document.getElementById("bonus-modal").style.display = "none";
@@ -1306,7 +1358,7 @@ function gestisciClickTripletta(event) {
 }
 
 // ==========================================
-// 6. RIEPILOGO, CLASSIFICA E PAROLE TOP
+// 6. RIEPILOGO E TOP PAROLE
 // ==========================================
 function creaOggettoPartita(puntiTotali, livelloDifficolta) {
     const nomeGiocatore = getNomeGiocatoreAttuale() || "Anonimo";
@@ -1346,6 +1398,8 @@ function generaHTMLDettagliRound(dettagliRound = []) {
 
 function mostraRiepilogoPartita() {
     localStorage.removeItem("statoPartita");
+    paroleSalvate = [];
+    aggiornaStatoPulsanteCaricaMenu();
     salvaPartitaInClassifica(punteggioTotale, difficolta);
 
     const partita = creaOggettoPartita(punteggioTotale, difficolta);
@@ -1370,9 +1424,28 @@ function salvaPartitaInClassifica(puntiTotali, livelloDifficolta) {
     classifica.sort((a, b) => b.punteggioTotale - a.punteggioTotale);
     localStorage.setItem("classificaPartite", JSON.stringify(classifica.slice(0, 15)));
 
-    if (typeof window.sincronizzaPartitaFirebase === "function") {
-        window.sincronizzaPartitaFirebase(nuovaPartita);
-    }
+    const nomeGiocatore =
+        (nuovaPartita?.giocatore ||
+            document.getElementById("start-player-name")?.value ||
+            localStorage.getItem(STORAGE_NOME_GIOCATORE_KEY) ||
+            "Giocatore")
+            .toString()
+            .trim() || "Giocatore";
+
+    const punteggioFinale = Number(nuovaPartita?.punteggioTotale ?? puntiTotali ?? 0);
+    const difficoltaNorm = (nuovaPartita?.difficolta || livelloDifficolta || difficolta || "medio")
+        .toString()
+        .toLowerCase();
+
+    window.dispatchEvent(new CustomEvent("lexico:singleplayer-game-over", {
+        detail: {
+            name: nomeGiocatore,
+            score: punteggioFinale,
+            difficulty: difficoltaNorm,
+            bestWord: nuovaPartita?.parolaTop || parolaPunteggioMassimo?.parola || "-",
+            bestWordScore: Number(nuovaPartita?.puntiTop ?? parolaPunteggioMassimo?.punteggio ?? 0)
+        }
+    }));
 }
 
 function salvaParolaAlta(parola, punteggio) {
@@ -1386,6 +1459,10 @@ function salvaParolaAlta(parola, punteggio) {
             if (typeof tessera === "object" && tessera !== null) {
                 if (tessera.tipoBonus === "additivo") return `+${tessera.valore}`;
                 if (tessera.tipoBonus === "moltiplicatore") return `x${tessera.moltiplicatore}`;
+                if (tessera.tipoBonus === "lunghezza") {
+                    const valLunghezza = tessera.valoreLunghezza ?? tessera.valore ?? 1;
+                    return `*${valLunghezza}`;
+                }
             }
             return null;
         })
@@ -1410,77 +1487,6 @@ function salvaParolaAlta(parola, punteggio) {
     }
 }
 
-function normalizzaClassifica(classifica) {
-    let modificato = false;
-
-    classifica.forEach(p => {
-        if (!Object.prototype.hasOwnProperty.call(p, "id")) {
-            p.id = Date.now() + Math.floor(Math.random() * 10000);
-            modificato = true;
-        }
-        if (!Object.prototype.hasOwnProperty.call(p, "punteggioTotale") && p.punteggio !== undefined) {
-            p.punteggioTotale = p.punteggio;
-            modificato = true;
-        }
-        if (!Object.prototype.hasOwnProperty.call(p, "parolaTop")) {
-            p.parolaTop = "-";
-            p.puntiTop = 0;
-            modificato = true;
-        }
-    });
-
-    if (modificato) {
-        localStorage.setItem("classificaPartite", JSON.stringify(classifica));
-    }
-
-    return classifica.filter(p => DIFFICOLTA_VALIDE.includes(p.difficolta));
-}
-
-function generaSezioneClassifica(classifica, livello, etichetta) {
-    const top10 = classifica
-        .filter(p => p.difficolta === livello)
-        .sort((a, b) => b.punteggioTotale - a.punteggioTotale)
-        .slice(0, 10);
-
-    const items = top10
-        .map(({ id, giocatore, punteggioTotale: punti, timestamp, roundSuperati }) => {
-            const nome = giocatore ? `<strong>${giocatore}</strong> — ` : "";
-            const dataPartita = timestamp ? new Date(timestamp).toLocaleDateString() : "-";
-            const roundTesto = roundSuperati !== undefined ? `round: ${roundSuperati}` : "";
-            return `<li data-id="${id}" class="classifica-voce" style="cursor:pointer;">
-                ${nome}<strong>${punti}</strong> punti - ${dataPartita} - ${roundTesto}
-            </li>`;
-        })
-        .join("");
-
-    return `<h3>📊 Classifica ${etichetta} - Top 10</h3><ol id="classifica-${livello}">${items}</ol>`;
-}
-
-function generaHTMLParoleTop(paroleTop) {
-    return paroleTop
-        .map(({ parola, punteggio, bonus, giocatore }) => {
-            const bonusText = Array.isArray(bonus) ? `(${bonus.join(", ")})` : "No Bonus";
-            const nomeText = giocatore ? ` — <em>${giocatore}</em>` : "";
-            return `<li><strong>${parola}</strong> - ${punteggio} punti ${bonusText}${nomeText}</li>`;
-        })
-        .join("");
-}
-
-function mostraDettaglioPartita(partita) {
-    const container = document.getElementById("dettaglio-partita");
-    if (!container || !partita) return;
-
-    container.innerHTML = `
-        <hr><h4>📋 Dettagli partita</h4>
-        <p><strong>Giocatore:</strong> ${partita.giocatore || "Anonimo"}</p>
-        <p><strong>Punteggio totale:</strong> ${partita.punteggioTotale}</p>
-        <p><strong>Round superati:</strong> ${partita.roundSuperati}</p>
-        <p><strong>Parola migliore:</strong> ${partita.parolaTop} (${partita.puntiTop} punti)</p>
-        <h5>🧩 Dettagli per round:</h5>
-        ${generaHTMLDettagliRound(partita.dettagliRound)}
-    `;
-}
-
 function generaHTMLParoleTop(paroleTop) {
     return paroleTop
         .map(({ parola, punteggio, bonus, giocatore }) => {
@@ -1503,76 +1509,60 @@ function unisciClassifiche(localeList, remotaList, chiaveId = "id") {
     return Array.from(mappa.values());
 }
 
-function renderizzaClassificaConDati(rawClassifica, rawParoleTop) {
-    const classifica = normalizzaClassifica(rawClassifica || []);
+function renderizzaClassificaConDati(rawParoleTop) {
     const paroleTop = [...(rawParoleTop || [])].sort((a, b) => (b.punteggio || 0) - (a.punteggio || 0));
+    const paroleLimitate = paroleTop.slice(0, 50);
+    const haPiuDiDieci = paroleLimitate.length > 10;
+    let espanso = false;
 
-    const etichette = {
-        facile: "Facile",
-        medio: "Medio",
-        difficile: "Difficile",
-        estremo: "Estremo"
-    };
-
-    let html = DIFFICOLTA_VALIDE
-        .map(livello => generaSezioneClassifica(classifica, livello, etichette[livello]))
-        .join("");
-
-    html += `<hr><h3>🔠 Top parole</h3><ol id="paroleTop-list">${generaHTMLParoleTop(paroleTop.slice(0, 10))}</ol>`;
-
-    if (paroleTop.length > 10) {
-        html += `<button id="mostra-piu-parole" class="game-button">Più parole</button>`;
-    }
-
-    html += `<div id="dettaglio-partita" style="margin-top:20px;"></div>`;
+    const html = `
+        <h3>🔠 Top parole</h3>
+        <ol id="paroleTop-list">${generaHTMLParoleTop(paroleLimitate.slice(0, 10))}</ol>
+        <div id="leaderboard-actions-bar" class="leaderboard-actions-bar">
+            ${haPiuDiDieci ? `<button type="button" id="toggle-piu-parole" class="game-button">Più parole</button>` : ""}
+            <button type="button" id="chiudi-classifica-footer" class="game-button red-button">Chiudi</button>
+        </div>
+    `;
 
     const contentEl = document.getElementById("leaderboard-content");
     if (!contentEl) return;
     contentEl.innerHTML = html;
 
-    contentEl.querySelectorAll(".classifica-voce").forEach(li => {
-        li.addEventListener("click", () => {
-            const id = li.getAttribute("data-id");
-            const partita = classifica.find(p => String(p.id) === String(id));
-            if (partita) mostraDettaglioPartita(partita);
-        });
-    });
+    const btnToggleParole = document.getElementById("toggle-piu-parole");
+    const listaEl = document.getElementById("paroleTop-list");
 
-    const btnPiuParole = document.getElementById("mostra-piu-parole");
-    if (btnPiuParole) {
-        btnPiuParole.addEventListener("click", () => {
-            document.getElementById("paroleTop-list").innerHTML = generaHTMLParoleTop(paroleTop.slice(0, 50));
-            btnPiuParole.style.display = "none";
+    if (btnToggleParole && listaEl) {
+        btnToggleParole.addEventListener("click", () => {
+            espanso = !espanso;
+            listaEl.innerHTML = generaHTMLParoleTop(
+                espanso ? paroleLimitate : paroleLimitate.slice(0, 10)
+            );
+            btnToggleParole.textContent = espanso ? "Meno parole" : "Più parole";
+        });
+    }
+
+    const btnChiudiFooter = document.getElementById("chiudi-classifica-footer");
+    if (btnChiudiFooter) {
+        btnChiudiFooter.addEventListener("click", () => {
+            if (typeof chiudiClassificaCategoriaAperta === "function") {
+                chiudiClassificaCategoriaAperta();
+            }
+            const modal = document.getElementById("leaderboard-modal");
+            if (modal) modal.style.display = "none";
         });
     }
 }
 
 function mostraClassifica() {
-    const rawClassifica = JSON.parse(localStorage.getItem("classificaPartite")) || [];
     const paroleTop = JSON.parse(localStorage.getItem("paroleTop")) || [];
 
-    renderizzaClassificaConDati(rawClassifica, paroleTop);
+    renderizzaClassificaConDati(paroleTop);
     document.getElementById("leaderboard-modal").style.display = "flex";
 
     if (typeof window.caricaClassificaFirebase === "function") {
         window.caricaClassificaFirebase();
     }
 }
-
-function mostraDettaglioPartita(partita) {
-    const container = document.getElementById("dettaglio-partita");
-    if (!container || !partita) return;
-
-    container.innerHTML = `
-        <hr><h4>📋 Dettagli partita</h4>
-        <p><strong>Punteggio totale:</strong> ${partita.punteggioTotale}</p>
-        <p><strong>Round superati:</strong> ${partita.roundSuperati}</p>
-        <p><strong>Parola migliore:</strong> ${partita.parolaTop} (${partita.puntiTop} punti)</p>
-        <h5>🧩 Dettagli per round:</h5>
-        ${generaHTMLDettagliRound(partita.dettagliRound)}
-    `;
-}
-
 
 function mostraRiepilogoSacchetto() {
     const container = document.getElementById("sacchetto-stats");
@@ -1629,10 +1619,28 @@ function generaRiepilogoLettere(lista, titolo) {
 // ==========================================
 // 7. AGGIORNAMENTO UI, DEBUG E LISTENER
 // ==========================================
+function getEtichettaDifficolta(livello) {
+    const etichette = {
+        facile: "Facile",
+        medio: "Medio",
+        difficile: "Difficile",
+        estremo: "Estremo"
+    };
+    return etichette[livello] || (livello ? livello.charAt(0).toUpperCase() + livello.slice(1) : "Facile");
+}
+
 function aggiornaInfoGioco() {
-    document.getElementById("turns-display").textContent = `Turni rimanenti: ${turniRimasti}`;
-    document.getElementById("goal-display").textContent = `Round ${roundPassati + 1}: ${punteggioRound} / ${obiettivo}`;
-    document.getElementById("score-display").textContent = `Punteggio totale: ${punteggioTotale}`;
+    const modeEl = document.getElementById("mode-display");
+    if (modeEl) {
+        modeEl.innerHTML = `<strong>Modalità:</strong> ${getEtichettaDifficolta(difficolta)}`;
+    }
+
+    document.getElementById("turns-display").innerHTML =
+        `<strong>Turni rimanenti:</strong> ${turniRimasti}`;
+    document.getElementById("goal-display").innerHTML =
+        `<strong>Round ${roundPassati + 1}:</strong> ${punteggioRound} / ${obiettivo}`;
+    document.getElementById("score-display").innerHTML =
+        `<strong>Punteggio totale:</strong> ${punteggioTotale}`;
 
     const progressPercent = Math.min(100, (punteggioRound / obiettivo) * 100);
     document.getElementById("progress-bar").style.width = `${progressPercent}%`;
@@ -1723,78 +1731,85 @@ function registraEventi() {
         });
     }
 
-    document.getElementById("menu-new-game").addEventListener("click", () => {
+    document.getElementById("menu-new-game")?.addEventListener("click", () => {
         if (!validaNomePrimaDiGiocare()) return;
 
-        const statoSalvato = localStorage.getItem("statoPartita");
-        if (statoSalvato) {
+        const statoJSON = localStorage.getItem("statoPartita");
+        if (statoJSON) {
+            try {
+                const stato = JSON.parse(statoJSON);
+                if ((stato.turniRimasti ?? 0) <= 0) {
+                    localStorage.removeItem("statoPartita");
+                    aggiornaStatoPulsanteCaricaMenu();
+                    mostraSelezioneDifficolta();
+                    return;
+                }
+            } catch {
+                localStorage.removeItem("statoPartita");
+                aggiornaStatoPulsanteCaricaMenu();
+                mostraSelezioneDifficolta();
+                return;
+            }
             document.getElementById("load-game-modal").style.display = "flex";
         } else {
             mostraSelezioneDifficolta();
         }
     });
 
-    document.getElementById("menu-load-game").addEventListener("click", () => {
+    document.getElementById("menu-load-game")?.addEventListener("click", () => {
         if (!validaNomePrimaDiGiocare()) return;
         if (!localStorage.getItem("statoPartita")) return;
 
-        mostraAreaDiGioco();
-        caricaStatoPartita();
+        if (caricaStatoPartita()) {
+            mostraAreaDiGioco();
+        }
     });
 
-    document.getElementById("menu-multiplayer").addEventListener("click", () => {
+    document.getElementById("menu-multiplayer")?.addEventListener("click", () => {
         if (!validaNomePrimaDiGiocare()) return;
         document.getElementById("open-online-modal")?.click();
     });
 
-    document.getElementById("menu-leaderboard").addEventListener("click", () => {
+    document.getElementById("menu-leaderboard")?.addEventListener("click", () => {
         mostraClassifica();
     });
 
-    document.getElementById("check-word").addEventListener("click", controllaParola);
-    document.getElementById("clear-word").addEventListener("click", (e) => {
+    document.getElementById("check-word")?.addEventListener("click", controllaParola);
+    document.getElementById("clear-word")?.addEventListener("click", (e) => {
         e.stopPropagation();
         cancellaTuttaLaParola();
     });
-    document.getElementById("backspace").addEventListener("click", rimuoviUltimaLettera);
-    document.getElementById("rimescola").addEventListener("click", rimescolaTessere);
+    document.getElementById("backspace")?.addEventListener("click", rimuoviUltimaLettera);
+    document.getElementById("rimescola")?.addEventListener("click", rimescolaTessere);
 
-    document.getElementById("bonus-triplette-container").addEventListener("click", gestisciClickTripletta);
+    document.getElementById("bonus-triplette-container")?.addEventListener("click", gestisciClickTripletta);
 
-    document.getElementById("show-leaderboard").addEventListener("click", mostraClassifica);
-    document.getElementById("close-leaderboard").addEventListener("click", () => {
+    document.getElementById("show-leaderboard")?.addEventListener("click", mostraClassifica);
+    document.getElementById("close-leaderboard")?.addEventListener("click", () => {
         document.getElementById("leaderboard-modal").style.display = "none";
     });
 
-    document.getElementById("reset-leaderboard").addEventListener("click", () => {
-        if (confirm("Sei sicuro di voler azzerare la classifica?")) {
-            localStorage.removeItem("classificaPartite");
-            localStorage.removeItem("classifica");
-            localStorage.removeItem("paroleTop");
-            mostraClassifica();
-        }
-    });
-
-    document.getElementById("chiudi-difficulty-modal").addEventListener("click", () => {
+    document.getElementById("chiudi-difficulty-modal")?.addEventListener("click", () => {
         document.getElementById("difficulty-modal").style.display = "none";
     });
 
-    document.getElementById("save-word").addEventListener("click", salvaParolaCorrenteInMemoria);
-    document.getElementById("show-saved-word").addEventListener("click", () => apriModaleParoleSalvate());
-    document.getElementById("close-saved-words-modal").addEventListener("click", chiudiModaleParoleSalvate);
+    document.getElementById("save-word")?.addEventListener("click", salvaParolaCorrenteInMemoria);
+    document.getElementById("show-saved-word")?.addEventListener("click", () => apriModaleParoleSalvate());
+    document.getElementById("close-saved-words-modal")?.addEventListener("click", chiudiModaleParoleSalvate);
 
-    document.getElementById("confirm-load-game").addEventListener("click", () => {
+    document.getElementById("confirm-load-game")?.addEventListener("click", () => {
         document.getElementById("load-game-modal").style.display = "none";
-        mostraAreaDiGioco();
-        caricaStatoPartita();
+        if (caricaStatoPartita()) {
+            mostraAreaDiGioco();
+        }
     });
 
-    document.getElementById("decline-load-game").addEventListener("click", () => {
+    document.getElementById("decline-load-game")?.addEventListener("click", () => {
         document.getElementById("load-game-modal").style.display = "none";
         mostraSelezioneDifficolta();
     });
 
-    document.getElementById("close-auto-shuffle-modal").addEventListener("click", () => {
+    document.getElementById("close-auto-shuffle-modal")?.addEventListener("click", () => {
         document.getElementById("auto-shuffle-modal").style.display = "none";
     });
 
