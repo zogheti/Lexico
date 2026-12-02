@@ -256,6 +256,18 @@ function salvaStatoPartita() {
     localStorage.setItem("statoPartita", JSON.stringify(stato));
 }
 
+function eliminaClassificaLocale() {
+    localStorage.removeItem("paroleTop");
+    localStorage.removeItem("classificaPartite");
+
+    if (typeof renderizzaClassificaConDati === "function") {
+        renderizzaClassificaConDati([]);
+    }
+    if (typeof chiudiClassificaCategoriaAperta === "function") {
+        chiudiClassificaCategoriaAperta();
+    }
+}
+
 function caricaStatoPartita() {
     const statoJSON = localStorage.getItem("statoPartita");
     if (!statoJSON) return false;
@@ -1840,6 +1852,10 @@ function registraEventi() {
         mostraSchermataIniziale();
     });
 
+    document.getElementById("clear-local-leaderboard")?.addEventListener("click", () => {
+        eliminaClassificaLocale();
+    });
+
     const soundBtn = document.getElementById("toggle-sound");
     if (soundBtn) {
         soundBtn.addEventListener("click", (e) => {
@@ -1854,4 +1870,5 @@ window.addEventListener("DOMContentLoaded", () => {
     inizializzaPulsanteRimescola();
     registraEventi();
     mostraSchermataIniziale();
+    eliminaClassificaLocale();
 });
