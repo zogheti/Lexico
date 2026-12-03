@@ -48,17 +48,12 @@ window.caricaClassificaFirebase = async function () {
             ? Object.values(paroleSnap.val())
             : [];
 
-        const paroleLocali = JSON.parse(localStorage.getItem("paroleTop")) || [];
-        const paroleUnite = typeof unisciClassifiche === "function"
-            ? unisciClassifiche(paroleLocali, paroleRemote, "id")
-            : paroleRemote;
-
         const modal = document.getElementById("leaderboard-modal");
         if (modal && modal.style.display !== "none" && typeof renderizzaClassificaConDati === "function") {
-            renderizzaClassificaConDati(paroleUnite);
+            renderizzaClassificaConDati(paroleRemote);
         }
     } catch (err) {
-        console.warn("⚠️ Impossibile leggere le top parole da Firebase (uso dati locali):", err);
+        console.warn("⚠️ Impossibile leggere le top parole da Firebase:", err);
     }
 };
 
@@ -1324,6 +1319,7 @@ function collegaClassificaOnlineFisarmonica() {
         window.__lexicoSingleLbListenerAttached = true;
         window.addEventListener("lexico:singleplayer-game-over", event => {
             const detail = event.detail || {};
+            if (detail.isMultiplayer || window.isPartitaOnlineAttiva) return;
             const diff = ["facile", "medio", "difficile", "estremo"].includes(detail.difficulty)
                 ? detail.difficulty
                 : "medio";

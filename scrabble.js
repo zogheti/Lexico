@@ -232,6 +232,8 @@ function selezionaDifficolta(livello) {
 }
 
 function salvaStatoPartita() {
+    if (window.isPartitaOnlineAttiva) return;
+
     const stato = {
         roundPassati,
         punteggioTotale,
@@ -1409,10 +1411,12 @@ function generaHTMLDettagliRound(dettagliRound = []) {
 }
 
 function mostraRiepilogoPartita() {
-    localStorage.removeItem("statoPartita");
+    if (!window.isPartitaOnlineAttiva) {
+        localStorage.removeItem("statoPartita");
+        aggiornaStatoPulsanteCaricaMenu();
+        salvaPartitaInClassifica(punteggioTotale, difficolta);
+    }
     paroleSalvate = [];
-    aggiornaStatoPulsanteCaricaMenu();
-    salvaPartitaInClassifica(punteggioTotale, difficolta);
 
     const partita = creaOggettoPartita(punteggioTotale, difficolta);
     const riepilogoHTML = `
@@ -1430,12 +1434,9 @@ function mostraRiepilogoPartita() {
 }
 
 function salvaPartitaInClassifica(puntiTotali, livelloDifficolta) {
-    const nuovaPartita = creaOggettoPartita(puntiTotali, livelloDifficolta);
-    let classifica = JSON.parse(localStorage.getItem("classificaPartite")) || [];
-    classifica.push(nuovaPartita);
-    classifica.sort((a, b) => b.punteggioTotale - a.punteggioTotale);
-    localStorage.setItem("classificaPartite", JSON.stringify(classifica.slice(0, 15)));
+    if (window.isPartitaOnlineAttiva) return;
 
+    const nuovaPartita = creaOggettoPartita(puntiTotali, livelloDifficolta);
     const nomeGiocatore =
         (nuovaPartita?.giocatore ||
             document.getElementById("start-player-name")?.value ||
@@ -1455,13 +1456,13 @@ function salvaPartitaInClassifica(puntiTotali, livelloDifficolta) {
             score: punteggioFinale,
             difficulty: difficoltaNorm,
             bestWord: nuovaPartita?.parolaTop || parolaPunteggioMassimo?.parola || "-",
-            bestWordScore: Number(nuovaPartita?.puntiTop ?? parolaPunteggioMassimo?.punteggio ?? 0)
+            bestWordScore: Number(nuovaPartita?.puntiTop ?? parolaPunteggioMassimo?.punteggio ?? 0),
+            isMultiplayer: false
         }
     }));
 }
 
 function salvaParolaAlta(parola, punteggio) {
-    let paroleSalvate = JSON.parse(localStorage.getItem("paroleTop")) || [];
     const nomeGiocatore = getNomeGiocatoreAttuale() || "Anonimo";
 
     const bonusUsati = parolaCostruita
@@ -1486,13 +1487,9 @@ function salvaParolaAlta(parola, punteggio) {
         parola,
         punteggio,
         bonus: bonusUsati.length > 0 ? bonusUsati : ["No Bonus"],
-        difficolta,
+        difficolta: window.isPartitaOnlineAttiva ? "multiplayer" : difficolta,
         timestamp: new Date().toISOString()
     };
-
-    paroleSalvate.push(nuovaVoce);
-    paroleSalvate.sort((a, b) => b.punteggio - a.punteggio);
-    localStorage.setItem("paroleTop", JSON.stringify(paroleSalvate.slice(0, 50)));
 
     if (typeof window.sincronizzaParolaTopFirebase === "function") {
         window.sincronizzaParolaTopFirebase(nuovaVoce);
@@ -1566,9 +1563,7 @@ function renderizzaClassificaConDati(rawParoleTop) {
 }
 
 function mostraClassifica() {
-    const paroleTop = JSON.parse(localStorage.getItem("paroleTop")) || [];
-
-    renderizzaClassificaConDati(paroleTop);
+    renderizzaClassificaConDati([]);
     document.getElementById("leaderboard-modal").style.display = "flex";
 
     if (typeof window.caricaClassificaFirebase === "function") {
