@@ -117,6 +117,8 @@ let timerTurnoInterval = null;
 let turnoCompletatoInviato = false;
 let stanzaEliminata = false;
 let esitoTurnoInAttesaTripletta = null;
+let popupFinaleMultiplayerMostrato = false;
+let azionePuliziaStanzaInUscita = null;
 
 function isParolaValidaDizionario(parola) {
     const pulita = String(parola || "").trim().toLowerCase();
@@ -278,6 +280,8 @@ async function avviaPartitaOnline() {
     if (!currentRoomId || roomData?.meta?.hostId !== playerId) return;
 
     partitaOnlineRegistrataInClassifica = false;
+    popupFinaleMultiplayerMostrato = false;
+    azionePuliziaStanzaInUscita = null;
 
     const maxTurns = TURNI_ONLINE_OPZIONI.includes(roomData?.meta?.maxTurns)
         ? roomData.meta.maxTurns
@@ -601,6 +605,8 @@ function inizializzaPartitaLocaleDaStanza(data) {
     window.isPartitaOnlineAttiva = true;
     turnoCompletatoInviato = false;
     stanzaEliminata = false;
+    popupFinaleMultiplayerMostrato = false;
+    azionePuliziaStanzaInUscita = null;
 
     maxTurniOnline = TURNI_ONLINE_OPZIONI.includes(data.meta?.maxTurns) ? data.meta.maxTurns : 10;
     turnoOnlineCorrente = data.meta?.currentTurn || 1;
@@ -1089,7 +1095,116 @@ function pianificaEliminazioneStanzaHost(roomIdDaEliminare, snapshotStanza) {
     }, RITARDO_ELIMINAZIONE_STANZA_MS);
 }
 
+function assicuraPopupClassificaFinaleMultiplayer() {
+    let modal = document.getElementById("multiplayer-results-modal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "multiplayer-results-modal";
+    modal.style.cssText = [
+        "display:none",
+        "position:fixed",
+        "inset:0",
+        "z-index:2500",
+        "background:rgba(15,23,42,0.78)",
+        "align-items:center",
+        "justify-content:center",
+        "padding:16px"
+    ].join(";");
+
+    modal.innerHTML = `
+        <div style="background:#ffffff;color:#0f172a;border-radius:16px;max-width:540px;width:100%;max-height:86vh;overflow-y:auto;padding:22px;box-shadow:0 20px 45px rgba(0,0,0,0.35);text-align:left;">
+            <h2 id="multiplayer-results-title" style="margin:0 0 6px 0;font-size:1.35rem;">🏆 Risultati finali Multiplayer</h2>
+            <p id="multiplayer-results-subtitle" style="margin:0 0 14px 0;color:#475569;font-size:0.95rem;"></p>
+            <div id="multiplayer-results-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:18px;"></div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+                <button type="button" id="multiplayer-results-menu-btn" class="game-button">🏠 Torna al menu principale</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+    return modal;
+}
+
+function mostraPopupClassificaFinaleMultiplayer(snapshotStanza, onTornaMenu) {
+    const modal = assicuraPopupClassificaFinaleMultiplayer();
+    const subtitleEl = document.getElementById("multiplayer-results-subtitle");
+    const listEl = document.getElementById("multiplayer-results-list");
+    const menuBtn = document.getElementById("multiplayer-results-menu-btn");
+
+    const entries = Object.entries(snapshotStanza?.players || {})
+        .map(([pid, p]) => ({
+            pid,
+            name: p?.name || "Giocatore",
+            score: Number(p?.totalScore) || 0,
+            topWords: Array.isArray(p?.topWords) ? p.topWords : []
+        }))
+        .sort((a, b) => b.score - a.score);
+
+    const turniGiocati = TURNI_ONLINE_OPZIONI.includes(snapshotStanza?.meta?.maxTurns)
+        ? snapshotStanza.meta.maxTurns
+        : maxTurniOnline;
+
+    if (subtitleEl) {
+        subtitleEl.textContent = `Partita completata (${turniGiocati} turni) • ${entries.length} ${entries.length === 1 ? "giocatore" : "giocatori"}`;
+    }
+
+    if (listEl) {
+        if (entries.length === 0) {
+            listEl.innerHTML = `<p class="info">Nessun punteggio disponibile per questa partita.</p>`;
+        } else {
+            listEl.innerHTML = entries
+                .map((p, idx) => {
+                    const medaglia = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
+                    const isMe = p.pid === playerId;
+                    const migliore = p.topWords[0]?.word ? `${p.topWords[0].word} (${p.topWords[0].score ?? 0} pt)` : "-";
+                    const bg = idx === 0
+                        ? "#fef9c3"
+                        : isMe
+                            ? "#e0f2fe"
+                            : "#f8fafc";
+                    const border = idx === 0
+                        ? "#eab308"
+                        : isMe
+                            ? "#0284c7"
+                            : "#e2e8f0";
+
+                    return `
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:10px;background:${bg};border:1px solid ${border};">
+                            <div>
+                                <div style="font-weight:700;font-size:1rem;">${medaglia} ${p.name}${isMe ? " (Tu)" : ""}</div>
+                                <div style="font-size:0.84rem;color:#475569;">Parola migliore: <strong>${migliore}</strong></div>
+                            </div>
+                            <div style="font-weight:800;font-size:1.1rem;white-space:nowrap;">${p.score} pt</div>
+                        </div>
+                    `;
+                })
+                .join("");
+        }
+    }
+
+    if (menuBtn) {
+        menuBtn.onclick = () => {
+            modal.style.display = "none";
+            if (typeof onTornaMenu === "function") {
+                onTornaMenu();
+            }
+        };
+    }
+
+    const gameOverModal = document.getElementById("game-over-modal");
+    if (gameOverModal) {
+        gameOverModal.style.display = "none";
+    }
+
+    modal.style.display = "flex";
+}
+
 async function gestisciFinePartitaOnline() {
+    if (popupFinaleMultiplayerMostrato) return;
+    popupFinaleMultiplayerMostrato = true;
+
     const intermissionModal = document.getElementById("round-intermission-modal");
     if (intermissionModal) intermissionModal.style.display = "none";
 
@@ -1108,12 +1223,10 @@ async function gestisciFinePartitaOnline() {
     const progressContainer = document.getElementById("progress-container");
     if (progressContainer) progressContainer.style.display = "";
 
-    if (typeof mostraRiepilogoPartita === "function") {
-        mostraRiepilogoPartita();
-    }
-
     const roomIdDaChiudere = currentRoomId;
-    const snapshotStanza = roomData;
+    const snapshotStanza = roomData
+        ? JSON.parse(JSON.stringify(roomData))
+        : null;
 
     if (!partitaOnlineRegistrataInClassifica && snapshotStanza?.players) {
         partitaOnlineRegistrataInClassifica = true;
@@ -1135,7 +1248,13 @@ async function gestisciFinePartitaOnline() {
     }
 
     puliziaLocalePostPartita();
-    pianificaEliminazioneStanzaHost(roomIdDaChiudere, snapshotStanza);
+
+    mostraPopupClassificaFinaleMultiplayer(snapshotStanza, () => {
+        if (typeof mostraSchermataIniziale === "function") {
+            mostraSchermataIniziale();
+        }
+        pianificaEliminazioneStanzaHost(roomIdDaChiudere, snapshotStanza);
+    });
 }
 
 // ==========================================
@@ -1350,6 +1469,7 @@ function collegaClassificaOnlineFisarmonica() {
 function registraEventiMultiplayer() {
     caricaNomeSalvato();
     collegaClassificaOnlineFisarmonica();
+    assicuraPopupClassificaFinaleMultiplayer();
 
     document.getElementById("menu-multiplayer")?.addEventListener("click", () => {
         if (typeof validaNomePrimaDiGiocare === "function" && !validaNomePrimaDiGiocare()) return;
