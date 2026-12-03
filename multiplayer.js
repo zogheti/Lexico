@@ -91,7 +91,7 @@ const MAX_GIOCATORI_STANZA = 10;
 const TURNI_ONLINE_OPZIONI = [6, 10];
 const DURATA_TURNO_ONLINE_SEC = 90;
 const RITARDO_ELIMINAZIONE_STANZA_MS = 8000;
-const FINESTRA_BONUS_PRIMI_N = 50;
+const FINESTRA_BONUS_PRIMI_N = 20;
 const STORAGE_NOME_KEY = "scarabeo_nome_giocatore_online";
 
 const playerId =
