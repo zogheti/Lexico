@@ -118,6 +118,11 @@ let turnoCompletatoInviato = false;
 let stanzaEliminata = false;
 let esitoTurnoInAttesaTripletta = null;
 
+function isParolaValidaDizionario(parola) {
+    const pulita = String(parola || "").trim().toLowerCase();
+    return Boolean(pulita) && typeof parole !== "undefined" && Array.isArray(parole) && parole.includes(pulita);
+}
+
 function aggiornaStatoPulsantiTurniLobby(numTurni) {
     turniSelezionatiLobby = TURNI_ONLINE_OPZIONI.includes(numTurni) ? numTurni : 10;
 
@@ -657,11 +662,14 @@ function agganciaIntercettazioneInvioParolaOnline() {
 function trovaMiglioreParolaSalvataDisponibile() {
     if (!Array.isArray(paroleSalvate) || paroleSalvate.length === 0) return null;
 
-    const disponibili = paroleSalvate.filter(voce =>
-        typeof verificaDisponibilitaParolaSalvata === "function"
+    const disponibili = paroleSalvate.filter(voce => {
+        const parolaVoce = String(voce?.parola || "").trim();
+        if (!isParolaValidaDizionario(parolaVoce)) return false;
+
+        return typeof verificaDisponibilitaParolaSalvata === "function"
             ? verificaDisponibilitaParolaSalvata(voce)
-            : Array.isArray(voce.slots) && voce.slots.length > 0
-    );
+            : Array.isArray(voce.slots) && voce.slots.length > 0;
+    });
 
     if (disponibili.length === 0) return null;
 
@@ -711,7 +719,7 @@ async function gestisciInvioParolaOnline() {
         return;
     }
 
-    if (typeof parole === "undefined" || !parole.includes(parola.toLowerCase())) {
+    if (!isParolaValidaDizionario(parola)) {
         if (risultato) {
             risultato.innerHTML = `❌ <strong>${parola}</strong> non è una parola valida.`;
             risultato.className = "error";
@@ -834,6 +842,9 @@ async function gestisciScadenzaTempoTurnoOnline() {
         }
     } else {
         parolaCostruita = new Array(MAX_SLOT).fill(null);
+        if (typeof svuotaParoleSalvate === "function") {
+            svuotaParoleSalvate();
+        }
         if (typeof mostraSlot === "function") mostraSlot();
         if (typeof mostraTessere === "function") mostraTessere();
         if (typeof aggiornaPunteggioLive === "function") aggiornaPunteggioLive();
@@ -857,7 +868,7 @@ function estraiTop10ParoleLocali() {
                 if (!voce || !voce.parola) return;
                 const word = String(voce.parola).toUpperCase();
                 const score = Number(voce.punti ?? voce.punteggio ?? 0);
-                if (word && word !== "-") {
+                if (word && word !== "-" && isParolaValidaDizionario(word)) {
                     raccolte.push({ word, score });
                 }
             });
@@ -873,11 +884,16 @@ async function completaTurnoGiocatoreOnline(puntiTurno, parolaGiocata = "-") {
     turnoCompletatoInviato = true;
     fermaTimerTurnoOnline();
 
+    const parolaValidaInviata = parolaGiocata && parolaGiocata !== "-" && isParolaValidaDizionario(parolaGiocata)
+        ? String(parolaGiocata).toUpperCase()
+        : "-";
+    const puntiValidiInviati = parolaValidaInviata !== "-" ? (Number(puntiTurno) || 0) : 0;
+
     const topWordsLocali = estraiTop10ParoleLocali();
 
     await update(ref(db, `rooms/${currentRoomId}/players/${playerId}`), {
-        lastTurnScore: puntiTurno,
-        lastTurnWord: parolaGiocata || "-",
+        lastTurnScore: puntiValidiInviati,
+        lastTurnWord: parolaValidaInviata,
         totalScore: punteggioTotale,
         topWords: topWordsLocali,
         turnFinished: true
@@ -1128,7 +1144,7 @@ async function gestisciFinePartitaOnline() {
 function normalizzaTopWordsRecord(record) {
     if (Array.isArray(record?.topWords) && record.topWords.length > 0) {
         return record.topWords
-            .filter(w => w && w.word)
+            .filter(w => w && w.word && isParolaValidaDizionario(w.word))
             .map(w => ({
                 word: String(w.word).toUpperCase(),
                 score: Number(w.score) || 0
@@ -1142,7 +1158,7 @@ function normalizzaTopWordsRecord(record) {
         return raccolte;
     }
 
-    if (record?.bestWord && record.bestWord !== "-") {
+    if (record?.bestWord && record.bestWord !== "-" && isParolaValidaDizionario(record.bestWord)) {
         return [{
             word: String(record.bestWord).toUpperCase(),
             score: Number(record.bestWordScore) || 0
@@ -1167,8 +1183,8 @@ async function inviaRecordClassificaOnline(categoriaKey, record) {
     await set(nuovoRef, {
         name: nomePulito,
         score,
-        bestWord: topWords[0]?.word || record.bestWord || "-",
-        bestWordScore: topWords[0]?.score ?? (Number(record.bestWordScore) || 0),
+        bestWord: topWords[0]?.word || "-",
+        bestWordScore: topWords[0]?.score ?? 0,
         topWords,
         createdAt: Date.now()
     });

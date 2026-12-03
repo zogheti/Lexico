@@ -66,6 +66,11 @@ let parolaSalvata = null;
 let paroleSalvate = [];
 let punteggioParolaSalvata = 0;
 
+function isParolaValidaNelDizionario(parola) {
+    const pulita = String(parola || "").trim().toLowerCase();
+    return Boolean(pulita) && typeof parole !== "undefined" && Array.isArray(parole) && parole.includes(pulita);
+}
+
 // ==========================================
 // 2. INIZIALIZZAZIONE E PERSISTENZA
 // ==========================================
@@ -87,6 +92,7 @@ function mostraSchermataIniziale() {
     if (gameContainer) gameContainer.style.display = "none";
     caricaNomeGiocatoreIniziale();
     aggiornaStatoPulsanteCaricaMenu();
+    assicuraPulsanteDifficoltaVicinoVolume();
 }
 
 function getNomeGiocatoreAttuale() {
@@ -145,6 +151,7 @@ function mostraAreaDiGioco() {
     const gameContainer = document.getElementById("game-container");
     if (startScreen) startScreen.style.display = "none";
     if (gameContainer) gameContainer.style.display = "block";
+    assicuraPulsanteDifficoltaVicinoVolume();
 }
 
 function inizializzaPulsanteRimescola() {
@@ -301,7 +308,7 @@ function caricaStatoPartita() {
     difficolta = stato.difficolta ?? "facile";
     soglieBonus = generaSoglieBonus(difficolta);
     livelloBonusCorrente = stato.livelloBonusCorrente ?? 0;
-    paroleSalvate = stato.paroleSalvate ?? [];
+    paroleSalvate = (stato.paroleSalvate ?? []).filter(voce => isParolaValidaNelDizionario(voce?.parola));
 
     aggiornaInterfacciaDaStato();
     mostraAreaDiGioco();
@@ -895,7 +902,7 @@ function aggiornaPunteggioLive() {
 
     const punteggio = calcolaPunteggio();
 
-    if (typeof parole !== "undefined" && parole.includes(parola)) {
+    if (isParolaValidaNelDizionario(parola)) {
         risultato.innerHTML = `✅ Parola valida: <strong>${parolaMaiuscola}</strong> - Punteggio: <strong>${punteggio}</strong>`;
         risultato.className = "success";
     } else {
@@ -914,7 +921,7 @@ function controllaParola() {
         return;
     }
 
-    if (typeof parole === "undefined" || !parole.includes(parola.toLowerCase())) {
+    if (!isParolaValidaNelDizionario(parola)) {
         risultato.innerHTML = `❌ <strong>${parola}</strong> non è una parola valida.`;
         risultato.className = "error";
         salvaStatoPartita();
@@ -975,6 +982,7 @@ function controllaParola() {
 }
 
 function verificaDisponibilitaParolaSalvata(voce) {
+    if (!voce || !isParolaValidaNelDizionario(voce.parola)) return false;
     if (!Array.isArray(voce.slots) || voce.slots.length === 0) return false;
 
     return voce.slots.every(item => {
@@ -995,6 +1003,11 @@ function salvaParolaCorrenteInMemoria() {
     }
 
     const parola = getParolaDaSlot().toUpperCase();
+    if (!isParolaValidaNelDizionario(parola)) {
+        apriModaleParoleSalvate(`❌ La parola "${parola}" non è valida e non può essere salvata.`, "error");
+        return;
+    }
+
     const punteggio = calcolaPunteggio();
 
     if (paroleSalvate.length >= MAX_PAROLE_SALVATE) {
@@ -1032,7 +1045,7 @@ function applicaParolaSalvata(id) {
 
     if (!verificaDisponibilitaParolaSalvata(voce)) {
         apriModaleParoleSalvate(
-            "⚠️ Alcune tessere di questa parola non sono più disponibili nella griglia.",
+            "⚠️ Parola non valida o tessere non più disponibili nella griglia.",
             "error"
         );
         return;
@@ -1463,6 +1476,8 @@ function salvaPartitaInClassifica(puntiTotali, livelloDifficolta) {
 }
 
 function salvaParolaAlta(parola, punteggio) {
+    if (!isParolaValidaNelDizionario(parola)) return;
+
     const nomeGiocatore = getNomeGiocatoreAttuale() || "Anonimo";
 
     const bonusUsati = parolaCostruita
@@ -1484,7 +1499,7 @@ function salvaParolaAlta(parola, punteggio) {
     const nuovaVoce = {
         id: `${Date.now()}_${Math.floor(Math.random() * 100000)}`,
         giocatore: nomeGiocatore,
-        parola,
+        parola: String(parola).toUpperCase(),
         punteggio,
         bonus: bonusUsati.length > 0 ? bonusUsati : ["No Bonus"],
         difficolta: window.isPartitaOnlineAttiva ? "multiplayer" : difficolta,
@@ -1662,8 +1677,65 @@ function aggiornaRimescolaBtn() {
     rimescolaBtn.disabled = rimescolaUsato >= RIMESCOLA_MAX;
 }
 
+function applicaStileTondoCeleste(btn) {
+    const fsBtn = document.getElementById("toggle-fullscreen");
+    const fsStyle = fsBtn ? getComputedStyle(fsBtn) : null;
+
+    btn.classList.add("top-icon-btn", "sky-round-btn");
+    btn.style.width = fsStyle?.width && fsStyle.width !== "auto" ? fsStyle.width : "42px";
+    btn.style.height = fsStyle?.height && fsStyle.height !== "auto" ? fsStyle.height : "42px";
+    btn.style.minWidth = btn.style.width;
+    btn.style.minHeight = btn.style.height;
+    btn.style.borderRadius = "50%";
+    btn.style.backgroundColor = "#38bdf8";
+    btn.style.border = "2px solid #0284c7";
+    btn.style.color = "#ffffff";
+    btn.style.display = "inline-flex";
+    btn.style.alignItems = "center";
+    btn.style.justifyContent = "center";
+    btn.style.padding = "0";
+    btn.style.fontSize = "18px";
+    btn.style.lineHeight = "1";
+    btn.style.cursor = "pointer";
+    btn.style.boxShadow = "0 2px 6px rgba(2, 132, 199, 0.35)";
+    btn.style.marginRight = "6px";
+}
+
+function assicuraPulsanteDifficoltaVicinoVolume() {
+    const soundBtn = document.getElementById("toggle-sound");
+    if (!soundBtn || !soundBtn.parentElement) return null;
+
+    let homeBtn = document.getElementById("difficulty-quick-menu-btn");
+    if (!homeBtn) {
+        homeBtn = document.createElement("button");
+        homeBtn.type = "button";
+        homeBtn.id = "difficulty-quick-menu-btn";
+        homeBtn.textContent = "🏠";
+        homeBtn.title = "Torna al menu principale";
+        homeBtn.setAttribute("aria-label", "Torna al menu principale");
+        homeBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const diffModal = document.getElementById("difficulty-modal");
+            if (diffModal) diffModal.style.display = "none";
+            mostraSchermataIniziale();
+        });
+        soundBtn.parentElement.insertBefore(homeBtn, soundBtn);
+    }
+
+    applicaStileTondoCeleste(homeBtn);
+
+    const startScreen = document.getElementById("start-screen");
+    const suStartScreen = startScreen && getComputedStyle(startScreen).display !== "none";
+    homeBtn.style.display = suStartScreen ? "none" : "inline-flex";
+    return homeBtn;
+}
+
 function mostraSelezioneDifficolta() {
-    document.getElementById("difficulty-modal").style.display = "flex";
+    const diffModal = document.getElementById("difficulty-modal");
+    if (diffModal) {
+        diffModal.style.display = "flex";
+    }
+    assicuraPulsanteDifficoltaVicinoVolume();
 }
 
 function isSchermoInteroAttivo() {
@@ -1725,6 +1797,8 @@ function logStatoBonus(punteggio, soglie) {
 }
 
 function registraEventi() {
+    assicuraPulsanteDifficoltaVicinoVolume();
+
     const startNameInput = document.getElementById("start-player-name");
     if (startNameInput) {
         startNameInput.addEventListener("input", () => {
@@ -1797,7 +1871,9 @@ function registraEventi() {
     });
 
     document.getElementById("chiudi-difficulty-modal")?.addEventListener("click", () => {
-        document.getElementById("difficulty-modal").style.display = "none";
+        const diffModal = document.getElementById("difficulty-modal");
+        if (diffModal) diffModal.style.display = "none";
+        assicuraPulsanteDifficoltaVicinoVolume();
     });
 
     document.getElementById("save-word")?.addEventListener("click", salvaParolaCorrenteInMemoria);
