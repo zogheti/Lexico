@@ -501,18 +501,34 @@ function pescaRimastiOnline() {
     });
 }
 
+function mostraModaleRimescoloAutomaticoFallback(vocali, consonanti) {
+    const messaggioEl = document.getElementById("auto-shuffle-message");
+    if (messaggioEl) {
+        messaggioEl.innerHTML = `⚠️ Combinazione sfortunata: solo <strong>${vocali}</strong> vocale/i e <strong>${consonanti}</strong> consonante/i.<br>Le tessere sono state rimescolate automaticamente.`;
+    }
+    const modal = document.getElementById("auto-shuffle-modal");
+    if (modal) {
+        modal.style.display = "flex";
+    }
+}
+
 function controllaERimescolaOnlineSeNecessario() {
     if (typeof contaDistribuzione !== "function") return;
 
     const { vocali, consonanti } = contaDistribuzione(tessereDisponibili);
-    if (vocali < 3 || consonanti < 3) {
+    if (vocali <= 2 || consonanti <= 2) {
         sacchettoOnline.push(...tessereDisponibili);
         if (typeof shuffleArray === "function") {
             shuffleArray(sacchettoOnline);
         }
         pescaPrime16Online();
+        if (typeof mostraTessere === "function") {
+            mostraTessere();
+        }
         if (typeof mostraModaleRimescoloAutomatico === "function") {
             mostraModaleRimescoloAutomatico(vocali, consonanti);
+        } else {
+            mostraModaleRimescoloAutomaticoFallback(vocali, consonanti);
         }
     }
 }
@@ -639,6 +655,7 @@ function inizializzaPartitaLocaleDaStanza(data) {
     window.onTriplettaOnlineScelta = async (tessereBonus) => {
         inserisciBonusTraPrime50Locali(tessereBonus);
         pescaRimastiOnline();
+        controllaERimescolaOnlineSeNecessario();
         parolaCostruita = new Array(MAX_SLOT).fill(null);
         if (typeof mostraTessere === "function") mostraTessere();
         if (typeof mostraSlot === "function") mostraSlot();
