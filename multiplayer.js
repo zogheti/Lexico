@@ -619,10 +619,18 @@ function inizializzaPartitaLocaleDaStanza(data) {
     if (partitaOnlineInizializzata) return;
     partitaOnlineInizializzata = true;
     window.isPartitaOnlineAttiva = true;
+    partitaOnlineRegistrataInClassifica = false;
     turnoCompletatoInviato = false;
     stanzaEliminata = false;
     popupFinaleMultiplayerMostrato = false;
     azionePuliziaStanzaInUscita = null;
+
+    if (typeof rimescolaUsato !== "undefined") {
+        rimescolaUsato = 0;
+    }
+    if (typeof aggiornaRimescolaBtn === "function") {
+        aggiornaRimescolaBtn();
+    }
 
     maxTurniOnline = TURNI_ONLINE_OPZIONI.includes(data.meta?.maxTurns) ? data.meta.maxTurns : 10;
     turnoOnlineCorrente = data.meta?.currentTurn || 1;
@@ -1079,6 +1087,7 @@ function puliziaLocalePostPartita() {
     window.isPartitaOnlineAttiva = false;
     window.onTriplettaOnlineScelta = null;
     partitaOnlineInizializzata = false;
+    partitaOnlineRegistrataInClassifica = false;
 
     currentRoomId = null;
     roomData = null;
@@ -1257,8 +1266,8 @@ async function gestisciFinePartitaOnline() {
                 : topWordsLocali;
 
             await inviaRecordClassificaOnline(categoriaMulti, {
-                name: mioRecord.name || "Giocatore",
-                score: mioRecord.totalScore || 0,
+                name: mioRecord.name || getNomeGiocatore() || "Giocatore",
+                score: Number(mioRecord.totalScore ?? punteggioTotale) || 0,
                 topWords: topWordsGiocatore
             });
         }
